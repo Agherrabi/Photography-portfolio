@@ -1,33 +1,36 @@
 /**
  * Masonry Portfolio Gallery
- * Renders items dynamically, handles smooth category filtering,
- * native + progressive lazy loading, and connects each card to the lightbox.
+ * Renders all tabs from `window.PORTFOLIO_TABS` (mapped to `assets/images/portfolio/<folder>/`),
+ * handles smooth tab filtering, lazy loading, empty folder states, and lightbox integration.
  */
 (function () {
   const grid = document.getElementById('gallery-grid');
   const filterBar = document.getElementById('filter-bar');
+  const tabs = window.PORTFOLIO_TABS || [];
   const items = window.PORTFOLIO_ITEMS || [];
 
   if (!grid || !filterBar) return;
 
-  let activeFilter = 'all';
+  let activeFilter = tabs.length ? tabs[0].id : 'presentation';
 
   function getFilteredItems(filter) {
-    if (filter === 'all') return items;
+    if (filter === 'presentation') {
+      return items.filter((item) => item.category === 'presentation' || item.featured);
+    }
     return items.filter((item) => item.category === filter);
   }
 
-  function updateCounts() {
-    const counts = {
-      all: items.length,
-      photography: items.filter((i) => i.category === 'photography').length,
-      videography: items.filter((i) => i.category === 'videography').length,
-      'graphic-design': items.filter((i) => i.category === 'graphic-design').length
-    };
-
-    Object.entries(counts).forEach(([key, count]) => {
-      const badge = filterBar.querySelector(`[data-count="${key}"]`);
-      if (badge) badge.textContent = String(count);
+  function renderTabs() {
+    filterBar.innerHTML = '';
+    tabs.forEach((tab) => {
+      const count = getFilteredItems(tab.id).length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'filter-btn' + (tab.id === activeFilter ? ' active' : '');
+      btn.dataset.filter = tab.id;
+      btn.setAttribute('aria-pressed', String(tab.id === activeFilter));
+      btn.innerHTML = `${tab.label} <span class="filter-count" data-count="${tab.id}">${count}</span>`;
+      filterBar.appendChild(btn);
     });
   }
 
@@ -49,13 +52,13 @@
     `;
   }
 
-  function buildCard(item) {
+  function buildCard(item, currentList, index) {
     const article = document.createElement('article');
-    article.className = 'portfolio-item';
+    article.className = 'portfolio-item is-entering';
     article.dataset.category = item.category;
     article.dataset.id = item.id;
 
-    const isVideo = item.category === 'videography';
+    const isVideo = item.category === 'videaste';
 
     article.innerHTML = `
       <button type="button" class="portfolio-trigger" aria-label="View ${item.title} — ${item.categoryLabel}">
@@ -94,20 +97,44 @@
 
     const trigger = article.querySelector('.portfolio-trigger');
     trigger.addEventListener('click', () => {
-      const visibleList = getFilteredItems(activeFilter);
-      const indexInList = visibleList.findIndex((i) => i.id === item.id);
       if (window.PortfolioLightbox) {
-        window.PortfolioLightbox.open(visibleList, Math.max(0, indexInList), trigger);
+        window.PortfolioLightbox.open(currentList, index, trigger);
       }
     });
 
     return article;
   }
 
+  function renderEmptyState(tab) {
+    const folderPath = tab ? tab.folder : `assets/images/portfolio/${activeFilter}`;
+    const label = tab ? tab.label : activeFilter;
+    grid.classList.add('is-empty');
+    grid.innerHTML = `
+      <div class="gallery-empty">
+        <div class="gallery-empty-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </div>
+        <h3>${label} gallery is ready</h3>
+        <p>Add your images to <code>${folderPath}/</code> and list them in <code>assets/js/data.js</code> to display them in this tab.</p>
+      </div>
+    `;
+  }
+
   function renderGallery() {
+    const filtered = getFilteredItems(activeFilter);
+    const activeTab = tabs.find((t) => t.id === activeFilter);
+
+    if (filtered.length === 0) {
+      renderEmptyState(activeTab);
+      return;
+    }
+
+    grid.classList.remove('is-empty');
     const fragment = document.createDocumentFragment();
-    items.forEach((item) => {
-      fragment.appendChild(buildCard(item));
+    filtered.forEach((item, index) => {
+      fragment.appendChild(buildCard(item, filtered, index));
     });
     grid.innerHTML = '';
     grid.appendChild(fragment);
@@ -122,19 +149,7 @@
       btn.setAttribute('aria-pressed', String(isActive));
     });
 
-    const cards = grid.querySelectorAll('.portfolio-item');
-    cards.forEach((card) => {
-      const matches = filter === 'all' || card.dataset.category === filter;
-      if (matches) {
-        card.classList.remove('is-hidden', 'is-entering');
-        // Force reflow so the subtle entrance animation replays cleanly
-        void card.offsetWidth;
-        card.classList.add('is-entering');
-      } else {
-        card.classList.add('is-hidden');
-        card.classList.remove('is-entering');
-      }
-    });
+    renderGallery();
   }
 
   filterBar.addEventListener('click', (event) => {
@@ -143,6 +158,6 @@
     applyFilter(button.dataset.filter);
   });
 
-  updateCounts();
+  renderTabs();
   renderGallery();
 })();
